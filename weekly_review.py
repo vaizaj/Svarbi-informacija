@@ -328,18 +328,24 @@ def main():
     now = datetime.now(ZoneInfo("Europe/Vilnius"))
     state = load_state()
     last_digest_date = state.get("last_digest_date")
-    today_str = now.strftime("%Y-%m-%d")
+    # Paskutinio sekmadienio data (šiandien, jei šiandien sekmadienis)
+    days_since_sunday = (now.weekday() - DIGEST_WEEKDAY) % 7
+    due_date = (now - timedelta(days=days_since_sunday)).date()
+    due_time = datetime(due_date.year, due_date.month, due_date.day,
+                        DIGEST_HOUR_LT, 0, tzinfo=ZoneInfo("Europe/Vilnius"))
+    due_str = due_date.strftime("%Y-%m-%d")
 
-    is_digest_time = now.weekday() == DIGEST_WEEKDAY and now.hour >= DIGEST_HOUR_LT
-    already_sent_today = last_digest_date == today_str
+    # Siunčiame, jei jau praėjo paskutinio sekmadienio 18:00 ir tos savaitės
+    # santrauka dar neišsiųsta. Taip pavėlavęs ar praleistas GitHub paleidimas
+    # nebeužmuša santraukos: ji išsiunčiama per kitą paleidimą (net pirmadienį).
+    is_due = now >= due_time and (last_digest_date or "") < due_str
 
-    if is_digest_time and not already_sent_today:
+    if is_due:
         if send_weekly_digest():
-            state["last_digest_date"] = today_str
+            state["last_digest_date"] = due_str
             save_state(state)
     else:
         print("Ne santraukos siuntimo laikas - tik kaupiame duomenis.")
-
 
 if __name__ == "__main__":
     main()
