@@ -5,11 +5,16 @@ on:
     # Kas 6 val. - kaupia straipsnius visą savaitę; scriptas PATS nusprendžia,
     # ar jau laikas siųsti santrauką (tik sekmadienį po 18:00 LT)
     - cron: '0 5,11,17,21 * * *'
-    - cron: '15 16,18,19,20 * * 0'
+    - cron: '47 16,18,19,20 * * 0'
+    - cron: '23 7,13,19 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: weekly-review
+  cancel-in-progress: false
 
 jobs:
   weekly-review:
@@ -38,5 +43,13 @@ jobs:
           git config --local user.name "GitHub Action"
           git add -A weekly_digest_buffer.jsonl weekly_digest_state.json 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Update weekly digest buffer/state"
-          git pull --rebase origin main
-          git push
+          # Kiti botai tuo pačiu metu irgi daro commit'us, todėl bandome kelis kartus
+          for i in 1 2 3 4; do
+            if git pull --rebase --autostash origin main && git push; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((RANDOM % 15 + 5))
+          done
+          echo "Nepavyko išsaugoti būsenos po 4 bandymų"
+          exit 1
